@@ -1,0 +1,8 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {fingerprint,validateProject,audit,compareManifest,markdown} from '../src/core.mjs';
+const project=()=>({version:1,title:'Test',claims:[{id:'c',text:'claim'}],artifacts:[{id:'a',name:'data.csv',size:3,sha256:'a'.repeat(64)}],links:[]});
+test('Fingerprint: standard SHA-256 known vector',async()=>assert.equal(await fingerprint(new TextEncoder().encode('abc')),'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'));
+test('Evidence: gap, supporting and contradictory states',()=>{const p=project();assert.equal(audit(p).gaps,1);p.links.push({claimId:'c',artifactId:'a',relation:'supports',note:''});assert.equal(audit(p).coverage,100);p.links.push({claimId:'c',artifactId:'a',relation:'contradicts',note:''});assert.equal(audit(p).contested,1);});
+test('Evidence: orphan and duplicate links fail import',()=>{const p=project();p.links=[{claimId:'missing',artifactId:'a',relation:'supports',note:''}];assert.throws(()=>validateProject(p));p.links=[{claimId:'c',artifactId:'a',relation:'supports',note:''}];p.links.push({...p.links[0]});assert.throws(()=>validateProject(p));});
+test('Evidence: manifest diff distinguishes added, removed, changed',()=>{const a=project(),b=project();b.artifacts[0].sha256='b'.repeat(64);b.artifacts.push({id:'b',name:'new',size:0,sha256:'c'.repeat(64)});assert.deepEqual(compareManifest(a,b),{changed:['data.csv'],added:['new'],removed:[]});});
+test('Evidence: Markdown escapes raw HTML and preserves fingerprint',()=>{const p=project();p.title='<script>';p.links=[{claimId:'c',artifactId:'a',relation:'supports',note:'line 1'}];const md=markdown(p);assert.ok(!md.includes('<script>'));assert.ok(md.includes('a'.repeat(64)));});
